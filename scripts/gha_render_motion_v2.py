@@ -81,7 +81,7 @@ def run_remotion_anim_styles():
     cmd = [
         "npx", "remotion", "render", "src/index.ts", "kairo-anim-film", str(raw_mp4),
         "--codec=h264", "--pixel-format=yuv420p", "--crf=17", "--muted", "--concurrency=4",
-        "--gl=angle",
+        "--gl=swangle",
     ]
     if chrome_bin:
         cmd.append(f"--browser-executable={chrome_bin}")
