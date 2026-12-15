@@ -80,8 +80,8 @@ def run_remotion_anim_styles():
     raw_mp4 = WORK / "raw_remotion.mp4"
     cmd = [
         "npx", "remotion", "render", "src/index.ts", "kairo-anim-film", str(raw_mp4),
-        "--codec=h264", "--pixel-format=yuv420p", "--crf=17", "--muted", "--concurrency=4",
-        "--gl=swangle",
+        "--codec=h264", "--pixel-format=yuv420p", "--image-format=png", "--color-space=bt709",
+        "--crf=17", "--muted", "--concurrency=4", "--gl=swangle",
     ]
     if chrome_bin:
         cmd.append(f"--browser-executable={chrome_bin}")
@@ -114,8 +114,8 @@ def run_remotion_anim_styles():
     mp4_out = OUT / "latest.mp4"
     subprocess.run([
         "ffmpeg", "-y", "-i", str(raw_mp4), "-i", str(bd / "ai_audio.mp3"),
-        "-vf", "scale=2160:3840:flags=lanczos:in_range=limited:out_range=limited,format=yuv420p",
-        "-pix_fmt", "yuv420p",
+        "-vf", "scale=2160:3840:flags=lanczos+accurate_rnd+full_chroma_int:in_color_matrix=bt709:out_color_matrix=bt709:in_range=limited:out_range=limited,eq=contrast=1.06:saturation=1.08:gamma=0.98,format=yuv420p",
+        "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-maxrate", "6500k", "-bufsize", "13M",
         "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart",
         str(mp4_out),
