@@ -30,12 +30,12 @@ jobs:
           path: |
             anim_styles/node_modules
             ~/.cache/remotion
-          key: anim-styles-${{ runner.os }}-${{ hashFiles('anim_styles/package-lock.json') }}
+          key: anim-cinetic-v5-${{ runner.os }}-${{ hashFiles('anim_styles/package.json') }}
 
       - name: Install anim_styles deps if cache miss
         run: |
-          if [ ! -d anim_styles/node_modules/remotion ]; then
-            cd anim_styles && npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+          if [ ! -d anim_styles/node_modules/three ] || [ ! -d anim_styles/node_modules/remotion ]; then
+            cd anim_styles && rm -f package-lock.json && npm install --no-audit --no-fund
           fi
 
       - name: Set up Python 3.11 & FFmpeg
