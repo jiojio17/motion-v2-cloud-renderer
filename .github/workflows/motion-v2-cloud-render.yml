@@ -14,25 +14,41 @@ permissions:
 jobs:
   render-motion-v2:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.11 & Deps
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Cache anim_styles node_modules & Remotion
+        uses: actions/cache@v4
+        with:
+          path: |
+            anim_styles/node_modules
+            ~/.cache/remotion
+          key: anim-styles-${{ runner.os }}-${{ hashFiles('anim_styles/package-lock.json') }}
+
+      - name: Install anim_styles deps if cache miss
+        run: |
+          if [ ! -d anim_styles/node_modules/remotion ]; then
+            cd anim_styles && npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+          fi
+
+      - name: Set up Python 3.11 & FFmpeg
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Install Playwright & Pillow (using pre-installed Chrome if present)
+      - name: Install lightweight Python deps
         run: |
-          pip install -q playwright pillow requests
-          if [ ! -x /usr/bin/google-chrome ] && [ ! -x /usr/bin/chromium-browser ]; then
-            playwright install chromium
-          fi
+          pip install -q pillow requests
           which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
 
-      - name: Download bundle & Render 4K Motion V2
+      - name: Download bundle & Render 4K Cloud Video
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPO: ${{ github.repository }}
