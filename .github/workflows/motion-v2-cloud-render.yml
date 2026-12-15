@@ -44,9 +44,17 @@ jobs:
           python-version: '3.11'
 
       - name: Install lightweight Python deps
+        env:
+          PIP_NO_INPUT: '1'
+          DEBIAN_FRONTEND: noninteractive
         run: |
-          pip install -q pillow requests
-          which ffmpeg || (sudo rm -f /etc/apt/sources.list.d/*microsoft* || true; sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          python3 -c "import PIL, requests" 2>/dev/null || timeout 90 pip install --no-input -q pillow requests
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
+            timeout 120 sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq -o Acquire::Retries=2 -o Acquire::http::Timeout=15
+            timeout 180 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg
+          fi
+          ffmpeg -version | head -n 1
 
       - name: Download bundle & Render 4K Cloud Video
         env:
