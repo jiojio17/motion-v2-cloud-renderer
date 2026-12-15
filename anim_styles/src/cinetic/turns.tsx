@@ -150,6 +150,7 @@ export const Pixelate: React.FC<TurnProps & { max?: number }> = ({ from, to, sta
 /** Both shots travel as one strip. dir: where the old shot goes. Smear (blur along the move) on the fastest frames. */
 export const Push: React.FC<TurnProps & { dir?: 'left' | 'right' | 'up' | 'down'; smear?: number }> = ({ from, to, start, dur = 16, curve = ease.inOut, dir = 'left', smear = 18 }) => {
   const frame = useCurrentFrame();
+  const { width: FW, height: FH } = useVideoConfig();
   const p = at(frame, start, dur, curve);
   if (p <= 0) return <AbsoluteFill>{from}</AbsoluteFill>;
   if (p >= 1) return <AbsoluteFill>{to}</AbsoluteFill>;
@@ -157,7 +158,7 @@ export const Push: React.FC<TurnProps & { dir?: 'left' | 'right' | 'up' | 'down'
   const blur = Math.min(smear, v * smear * dur * 0.5);
   const horiz = dir === 'left' || dir === 'right';
   const sign = dir === 'left' || dir === 'up' ? -1 : 1;
-  const size = horiz ? 1920 : 1080;
+  const size = horiz ? FW : FH;
   const off = sign * p * size;
   const t = (o: number) => (horiz ? `translateX(${o}px)` : `translateY(${o}px)`);
   // directional blur: scale-stretch trick (cheap) along the axis plus a light blur
