@@ -86,7 +86,7 @@ def run_remotion_anim_styles():
     if chrome_bin:
         cmd.append(f"--browser-executable={chrome_bin}")
     t0 = time.perf_counter()
-    rr = subprocess.run(cmd, cwd=str(anim_dir), capture_output=True, text=True, timeout=680)
+    rr = subprocess.run(cmd, cwd=str(anim_dir), capture_output=True, text=True, timeout=1200)
     print(f"REMOTION_RENDER rc={rr.returncode} in {time.perf_counter()-t0:.2f}s", flush=True)
     if rr.returncode != 0:
         print("REMOTION_STDERR:", rr.stderr[-1500:], flush=True)
@@ -116,7 +116,7 @@ def run_remotion_anim_styles():
         "ffmpeg", "-y", "-i", str(raw_mp4), "-i", str(bd / "ai_audio.mp3"),
         "-vf", "scale=2160:3840:flags=lanczos:in_range=limited:out_range=limited,format=yuv420p",
         "-pix_fmt", "yuv420p",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-maxrate", "14M", "-bufsize", "28M",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-maxrate", "6500k", "-bufsize", "13M",
         "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart",
         str(mp4_out),
     ], check=True)
