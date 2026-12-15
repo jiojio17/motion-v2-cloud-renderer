@@ -144,7 +144,8 @@ async def main_async():
     ], check=True)
 
     for name, ti in zip(["ai_auto_f1.png", "ai_auto_f2.png", "ai_auto_f3.png"], [1, 2, 4]):
-        fi = min(n_frames - 1, int((timed[ti]["start"] + 1.4) * fps))
+        offset = 2.1 if ti == 2 else 1.5
+        fi = min(n_frames - 1, int((timed[ti]["start"] + offset) * fps))
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(frames_dir / f"f_{fi:04d}.jpg"), str(OUT / name)], check=True)
     (OUT / "render_meta.json").write_text(json.dumps({"job_id": job_id, "errors": errors, "min_delta": min_d, "n_frames": n_frames}), encoding="utf-8")
     print("GHA_RENDER_DONE:", mp4_out.stat().st_size, flush=True)
