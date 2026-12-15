@@ -86,7 +86,7 @@ def run_remotion_anim_styles():
     if chrome_bin:
         cmd.append(f"--browser-executable={chrome_bin}")
     t0 = time.perf_counter()
-    rr = subprocess.run(cmd, cwd=str(anim_dir), capture_output=True, text=True, timeout=480)
+    rr = subprocess.run(cmd, cwd=str(anim_dir), capture_output=True, text=True, timeout=680)
     print(f"REMOTION_RENDER rc={rr.returncode} in {time.perf_counter()-t0:.2f}s", flush=True)
     if rr.returncode != 0:
         print("REMOTION_STDERR:", rr.stderr[-1500:], flush=True)
