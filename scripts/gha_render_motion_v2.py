@@ -67,11 +67,13 @@ async def main_async():
     chk_times = []
     for i, sc in enumerate(timed):
         sp = sc["end"] - sc["start"]
-        chk_times.append(round(sc["start"] + sp * (0.28 if i == 0 else 0.38), 3))
-        chk_times.append(round(sc["start"] + sp * 0.72, 3))
-    chk_times.insert(1, round(timed[0]["start"] + 0.15, 3))
-    chk_times.append(round(timed[-1]["end"] - 0.25, 3))
-    chk_times = chk_times[:12]
+        chk_times.append(round(sc["start"] + sp * (0.28 if i == 0 else 0.36), 3))
+        chk_times.append(round(sc["start"] + sp * 0.78, 3))
+    if len(chk_times) > 12:
+        step = len(chk_times) / 12.0
+        chk_times = [chk_times[int(j * step)] for j in range(12)]
+    while len(chk_times) < 12:
+        chk_times.append(round(timed[-1]["end"] - 0.2, 3))
 
     launch_args = ["--no-sandbox", "--mute-audio", "--use-gl=angle", "--use-angle=swiftshader-webgl", "--enable-webgl", "--ignore-gpu-blocklist"]
     async with async_playwright() as p:
@@ -82,11 +84,13 @@ async def main_async():
         pg.on("pageerror", lambda err: errors.append(f"PAGEERROR:{err}"))
         await pg.goto(html_uri, wait_until="load", timeout=25000)
         await pg.wait_for_function("() => typeof window.__seek === 'function'", timeout=15000)
-        for sc in timed:
+        for idx_s, sc in enumerate(timed):
             mid = (sc["start"] + sc["end"]) * 0.5
             await pg.evaluate(f"window.__seek({mid:.4f}); void document.body.offsetHeight;")
-            vis = await pg.evaluate("() => [1,2,3,4,5].filter(i => { const el=document.getElementById('scene'+i); const st=getComputedStyle(el); const r=el.getBoundingClientRect(); return st.visibility!=='hidden' && parseFloat(st.opacity)>0.5 && r.top<1800 && r.bottom>100; })")
-            if sc["id"] not in vis:
+            ok_vis = await pg.evaluate(
+                f"() => {{ const el = document.getElementById('beat{idx_s}') || document.getElementById('scene{sc['id']}'); if (!el) return false; const st = getComputedStyle(el); const r = el.getBoundingClientRect(); return st.display!=='none' && st.visibility!=='hidden' && parseFloat(st.opacity)>0.5 && r.top<1800 && r.bottom>100; }}"
+            )
+            if not ok_vis:
                 errors.append(f"SCENE_HIDDEN:{sc['id']}")
 
         cdp = await pg.context.new_cdp_session(pg)
@@ -144,8 +148,10 @@ async def main_async():
         str(mp4_out),
     ], check=True)
 
-    for name, ti in zip(["ai_auto_f1.png", "ai_auto_f2.png", "ai_auto_f3.png"], [1, 2, 4]):
-        offset = 2.1 if ti == 2 else 1.5
+    picks = [0, len(timed) // 2, len(timed) - 1]
+    for name, ti in zip(["ai_auto_f1.png", "ai_auto_f2.png", "ai_auto_f3.png"], picks):
+        sp = timed[ti]["end"] - timed[ti]["start"]
+        offset = min(1.5, sp * 0.55)
         fi = min(n_frames - 1, int((timed[ti]["start"] + offset) * fps))
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(frames_dir / f"f_{fi:04d}.jpg"), str(OUT / name)], check=True)
     (OUT / "render_meta.json").write_text(json.dumps({"job_id": job_id, "errors": errors, "min_delta": min_d, "n_frames": n_frames}), encoding="utf-8")
