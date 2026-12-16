@@ -1,4 +1,4 @@
-name: Motion V2 Cloud 4K Render (16GB · 12x Parallel)
+name: Motion V2 Cloud Render (16GB · 20x Parallel)
 
 on:
   workflow_dispatch:
@@ -14,11 +14,11 @@ permissions:
 jobs:
   render-chunk:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 8
     strategy:
       fail-fast: true
       matrix:
-        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
@@ -52,12 +52,12 @@ jobs:
           PIP_NO_INPUT: '1'
         run: python3 -c "import requests" 2>/dev/null || timeout 60 pip install --no-input -q requests
 
-      - name: Render chunk ${{ matrix.chunk }}/12
+      - name: Render chunk ${{ matrix.chunk }}/20
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPO: ${{ github.repository }}
           JOB_ID: ${{ github.event.inputs.job_id }}
-        run: python3 -u scripts/gha_render_motion_v2.py --mode chunk --chunk ${{ matrix.chunk }} --total-chunks 12
+        run: python3 -u scripts/gha_render_motion_v2.py --mode chunk --chunk ${{ matrix.chunk }} --total-chunks 20
 
       - name: Upload chunk artifact
         uses: actions/upload-artifact@v4
@@ -79,12 +79,18 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Cache pip packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-assemble-v1-${{ runner.os }}
+
       - name: Install Python deps & FFmpeg
         env:
           PIP_NO_INPUT: '1'
           DEBIAN_FRONTEND: noninteractive
         run: |
-          python3 -c "import PIL, requests" 2>/dev/null || timeout 90 pip install --no-input -q pillow requests
+          python3 -c "import PIL, requests" 2>/dev/null || timeout 60 pip install --no-input -q --only-binary=:all: pillow requests
           if ! command -v ffmpeg >/dev/null 2>&1; then
             sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
             timeout 120 sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq -o Acquire::Retries=2 -o Acquire::http::Timeout=15
@@ -99,12 +105,12 @@ jobs:
           path: chunks_in
           merge-multiple: true
 
-      - name: Concatenate 12 chunks & Encode 4K Rec.709
+      - name: Concatenate 20 chunks & Encode 1080p Rec.709
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPO: ${{ github.repository }}
           JOB_ID: ${{ github.event.inputs.job_id }}
-        run: python3 -u scripts/gha_render_motion_v2.py --mode assemble --total-chunks 12
+        run: python3 -u scripts/gha_render_motion_v2.py --mode assemble --total-chunks 20
 
       - name: Publish outputs to v2-render-out Release
         env:
