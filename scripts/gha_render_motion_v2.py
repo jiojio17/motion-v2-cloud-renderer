@@ -75,7 +75,7 @@ if args.mode == "chunk":
         "npx", "remotion", "render", "src/index.ts", "kairo-anim-film", str(chunk_mp4),
         f"--frames={start_f}-{end_f}", "--codec=h264", "--pixel-format=yuv420p",
         "--image-format=png", "--color-space=bt709", "--crf=14", "--muted",
-        "--concurrency=3", "--timeout=120000", "--gl=swangle",
+        "--concurrency=4", "--timeout=120000", "--gl=swangle",
     ]
     if chrome_bin:
         cmd.append(f"--browser-executable={chrome_bin}")
@@ -138,7 +138,7 @@ else:
         "ffmpeg", "-y", "-i", str(raw_mp4), "-i", str(bd / "ai_audio.mp3"),
         "-vf", "scale=2160:3840:flags=lanczos+accurate_rnd+full_chroma_int:in_color_matrix=bt709:out_color_matrix=bt709:in_range=limited:out_range=limited,eq=contrast=1.06:saturation=1.08:gamma=0.98,format=yuv420p",
         "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-maxrate", "6500k", "-bufsize", "13M",
+        "-c:v", "libx264", "-preset", "superfast", "-crf", "20", "-maxrate", "6500k", "-bufsize", "13M",
         "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart",
         str(mp4_out),
     ], check=True)
@@ -149,5 +149,5 @@ else:
         ts = timed[ti]["start"] + min(1.8, sp * 0.55)
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{ts:.3f}", "-i", str(raw_mp4), "-frames:v", "1", str(OUT / name)], check=True)
 
-    (OUT / "render_meta.json").write_text(json.dumps({"job_id": job_id, "errors": [], "min_delta": min_d, "n_frames": n_frames, "mode": "remotion-3x-parallel"}), encoding="utf-8")
+    (OUT / "render_meta.json").write_text(json.dumps({"job_id": job_id, "errors": [], "min_delta": min_d, "n_frames": n_frames, "mode": "remotion-12x-parallel"}), encoding="utf-8")
     print("GHA_RENDER_DONE:", mp4_out.stat().st_size, flush=True)
