@@ -1,4 +1,4 @@
-name: Motion V2 Cloud Render (16GB · 20x Parallel)
+name: Motion V2 Cloud Render (16GB · 20x Parallel + Fast Preview Gate)
 
 on:
   workflow_dispatch:
@@ -7,12 +7,81 @@ on:
         description: 'Unique job identifier'
         required: true
         default: 'v2_job'
+      render_mode:
+        description: 'preview (12 stills QA gate) or full (20x 4K render)'
+        required: false
+        default: 'full'
 
 permissions:
   contents: write
 
 jobs:
+  preview-qa:
+    if: ${{ github.event.inputs.render_mode == 'preview' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Cache anim_styles node_modules & Remotion
+        uses: actions/cache@v4
+        with:
+          path: |
+            anim_styles/node_modules
+            ~/.cache/remotion
+          key: anim-cinetic-v5-${{ runner.os }}-${{ hashFiles('anim_styles/package.json') }}
+
+      - name: Install anim_styles deps if cache miss
+        run: |
+          if [ ! -d anim_styles/node_modules/three ] || [ ! -d anim_styles/node_modules/remotion ]; then
+            cd anim_styles && rm -f package-lock.json && npm install --no-audit --no-fund
+          fi
+
+      - name: Set up Python 3.11 & FFmpeg
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Cache pip packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-assemble-v1-${{ runner.os }}
+
+      - name: Install Python deps & FFmpeg
+        env:
+          PIP_NO_INPUT: '1'
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          python3 -c "import PIL, requests" 2>/dev/null || timeout 60 pip install --no-input -q --only-binary=:all: pillow requests
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
+            timeout 120 sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq -o Acquire::Retries=2 -o Acquire::http::Timeout=15
+            timeout 180 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg
+          fi
+
+      - name: Render 12 Keyframe Preview Sheet
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPO: ${{ github.repository }}
+          JOB_ID: ${{ github.event.inputs.job_id }}
+        run: python3 -u scripts/gha_render_motion_v2.py --mode preview
+
+      - name: Publish preview sheet to v2-render-out Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete v2-render-out -y --cleanup-tag || true
+          gh release create v2-render-out out_v2/ai_auto_sheet.png out_v2/render_meta.json --title "Motion V2 Preview ${{ github.event.inputs.job_id }}" --notes "Preview ${{ github.event.inputs.job_id }}" --prerelease
+
   render-chunk:
+    if: ${{ github.event.inputs.render_mode != 'preview' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     strategy:
@@ -67,6 +136,7 @@ jobs:
           retention-days: 1
 
   assemble:
+    if: ${{ github.event.inputs.render_mode != 'preview' }}
     needs: render-chunk
     runs-on: ubuntu-24.04
     timeout-minutes: 10
