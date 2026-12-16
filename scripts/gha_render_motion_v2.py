@@ -136,9 +136,9 @@ else:
     mp4_out = OUT / "latest.mp4"
     subprocess.run([
         "ffmpeg", "-y", "-i", str(raw_mp4), "-i", str(bd / "ai_audio.mp3"),
-        "-vf", "scale=2160:3840:flags=lanczos+accurate_rnd+full_chroma_int:in_color_matrix=bt709:out_color_matrix=bt709:in_range=limited:out_range=limited,eq=contrast=1.06:saturation=1.08:gamma=0.98,format=yuv420p",
+        "-vf", "scale=1080:1920:flags=lanczos+accurate_rnd+full_chroma_int:in_color_matrix=bt709:out_color_matrix=bt709:in_range=limited:out_range=limited,eq=contrast=1.06:saturation=1.08:gamma=0.98,format=yuv420p",
         "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
-        "-c:v", "libx264", "-preset", "superfast", "-crf", "20", "-maxrate", "6500k", "-bufsize", "13M",
+        "-c:v", "libx264", "-preset", "superfast", "-crf", "19", "-maxrate", "6000k", "-bufsize", "12M",
         "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart",
         str(mp4_out),
     ], check=True)
@@ -149,5 +149,5 @@ else:
         ts = timed[ti]["start"] + min(1.8, sp * 0.55)
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{ts:.3f}", "-i", str(raw_mp4), "-frames:v", "1", str(OUT / name)], check=True)
 
-    (OUT / "render_meta.json").write_text(json.dumps({"job_id": job_id, "errors": [], "min_delta": min_d, "n_frames": n_frames, "mode": "remotion-12x-parallel"}), encoding="utf-8")
+    (OUT / "render_meta.json").write_text(json.dumps({"job_id": job_id, "errors": [], "min_delta": min_d, "n_frames": n_frames, "mode": "remotion-20x-parallel"}), encoding="utf-8")
     print("GHA_RENDER_DONE:", mp4_out.stat().st_size, flush=True)
