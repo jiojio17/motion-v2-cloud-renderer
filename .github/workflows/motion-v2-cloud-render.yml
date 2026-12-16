@@ -1,4 +1,4 @@
-name: Motion V2 Cloud 4K Render (16GB)
+name: Motion V2 Cloud 4K Render (16GB · 3x Parallel)
 
 on:
   workflow_dispatch:
@@ -12,9 +12,13 @@ permissions:
   contents: write
 
 jobs:
-  render-motion-v2:
+  render-chunk:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 15
+    strategy:
+      fail-fast: true
+      matrix:
+        chunk: [0, 1, 2]
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
@@ -38,12 +42,44 @@ jobs:
             cd anim_styles && rm -f package-lock.json && npm install --no-audit --no-fund
           fi
 
+      - name: Set up Python 3.11 & requests
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install minimal Python requests
+        env:
+          PIP_NO_INPUT: '1'
+        run: python3 -c "import requests" 2>/dev/null || timeout 60 pip install --no-input -q requests
+
+      - name: Render chunk ${{ matrix.chunk }}/3
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPO: ${{ github.repository }}
+          JOB_ID: ${{ github.event.inputs.job_id }}
+        run: python3 -u scripts/gha_render_motion_v2.py --mode chunk --chunk ${{ matrix.chunk }} --total-chunks 3
+
+      - name: Upload chunk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.chunk }}
+          path: out_chunk/
+          retention-days: 1
+
+  assemble:
+    needs: render-chunk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
       - name: Set up Python 3.11 & FFmpeg
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Install lightweight Python deps
+      - name: Install Python deps & FFmpeg
         env:
           PIP_NO_INPUT: '1'
           DEBIAN_FRONTEND: noninteractive
@@ -56,12 +92,19 @@ jobs:
           fi
           ffmpeg -version | head -n 1
 
-      - name: Download bundle & Render 4K Cloud Video
+      - name: Download rendered chunks
+        uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          path: chunks_in
+          merge-multiple: true
+
+      - name: Concatenate 3 chunks & Encode 4K Rec.709
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPO: ${{ github.repository }}
           JOB_ID: ${{ github.event.inputs.job_id }}
-        run: python3 -u scripts/gha_render_motion_v2.py
+        run: python3 -u scripts/gha_render_motion_v2.py --mode assemble --total-chunks 3
 
       - name: Publish outputs to v2-render-out Release
         env:
