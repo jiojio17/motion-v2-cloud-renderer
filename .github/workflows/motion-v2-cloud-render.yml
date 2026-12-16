@@ -1,4 +1,4 @@
-name: Motion V2 Cloud 4K Render (16GB · 3x Parallel)
+name: Motion V2 Cloud 4K Render (16GB · 6x Parallel)
 
 on:
   workflow_dispatch:
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        chunk: [0, 1, 2]
+        chunk: [0, 1, 2, 3, 4, 5]
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
@@ -52,12 +52,12 @@ jobs:
           PIP_NO_INPUT: '1'
         run: python3 -c "import requests" 2>/dev/null || timeout 60 pip install --no-input -q requests
 
-      - name: Render chunk ${{ matrix.chunk }}/3
+      - name: Render chunk ${{ matrix.chunk }}/6
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPO: ${{ github.repository }}
           JOB_ID: ${{ github.event.inputs.job_id }}
-        run: python3 -u scripts/gha_render_motion_v2.py --mode chunk --chunk ${{ matrix.chunk }} --total-chunks 3
+        run: python3 -u scripts/gha_render_motion_v2.py --mode chunk --chunk ${{ matrix.chunk }} --total-chunks 6
 
       - name: Upload chunk artifact
         uses: actions/upload-artifact@v4
@@ -99,12 +99,12 @@ jobs:
           path: chunks_in
           merge-multiple: true
 
-      - name: Concatenate 3 chunks & Encode 4K Rec.709
+      - name: Concatenate 6 chunks & Encode 4K Rec.709
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPO: ${{ github.repository }}
           JOB_ID: ${{ github.event.inputs.job_id }}
-        run: python3 -u scripts/gha_render_motion_v2.py --mode assemble --total-chunks 3
+        run: python3 -u scripts/gha_render_motion_v2.py --mode assemble --total-chunks 6
 
       - name: Publish outputs to v2-render-out Release
         env:
