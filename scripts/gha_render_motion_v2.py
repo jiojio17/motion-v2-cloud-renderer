@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-import argparse, json, math, os, pathlib, shutil, subprocess, tarfile, time, urllib.request
+import argparse, concurrent.futures, json, math, os, pathlib, shutil, subprocess, tarfile, time, urllib.request
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--mode", default="assemble", choices=["chunk", "assemble"])
+ap.add_argument("--mode", default="assemble", choices=["preview", "chunk", "assemble"])
 ap.add_argument("--chunk", type=int, default=0)
 ap.add_argument("--total-chunks", type=int, default=3)
 args = ap.parse_args()
@@ -54,7 +54,92 @@ story = json.loads((bd / "story_data.json").read_text(encoding="utf-8")) if (bd 
 n_frames = int((story.get("scenes") or [{}])[-1].get("endFrame") or math.ceil(total_dur * fps))
 chrome_bin = next((p for p in ("/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser") if pathlib.Path(p).exists()), None)
 
-if args.mode == "chunk":
+if args.mode == "preview":
+    from PIL import Image, ImageChops, ImageStat
+
+    anim_dir = pathlib.Path("anim_styles").resolve()
+    films_dir = anim_dir / "src" / "films"
+    shutil.copy2(bd / "GeneratedFilm.tsx", films_dir / "GeneratedFilm.tsx")
+    if (bd / "story_data.json").exists():
+        shutil.copy2(bd / "story_data.json", films_dir / "story_data.json")
+    tc = subprocess.run(["npx", "tsc", "--noEmit"], cwd=str(anim_dir), capture_output=True, text=True, timeout=90)
+    if tc.returncode != 0:
+        print("TSC_ERROR_STDOUT:", tc.stdout[-1200:], flush=True)
+        print("TSC_ERROR_STDERR:", tc.stderr[-1200:], flush=True)
+        raise RuntimeError("TypeScript check failed for GeneratedFilm.tsx")
+    print("TSC_OK!", flush=True)
+
+    chk_dir = WORK / "chk_12"
+    chk_dir.mkdir(exist_ok=True)
+    chk_times = []
+    n_sc = max(1, len(timed))
+    per_sc = max(2, math.ceil(12 / n_sc))
+    for sc in timed:
+        sp = max(0.4, sc["end"] - sc["start"])
+        for k in range(per_sc):
+            fr = 0.18 + 0.66 * (k / max(1, per_sc - 1))
+            chk_times.append(round(sc["start"] + sp * fr, 3))
+    if len(chk_times) > 12:
+        step = len(chk_times) / 12.0
+        chk_times = [chk_times[int(j * step)] for j in range(12)]
+    while len(chk_times) < 12:
+        chk_times.append(round(max(0.1, timed[-1]["end"] - 0.25), 3))
+    chk_frames = [min(max(0, int(round(t * fps))), max(0, n_frames - 1)) for t in chk_times]
+    chk_paths = [chk_dir / f"f_{idx:04d}.png" for idx in range(12)]
+
+    preview_js = anim_dir / "_kairo_preview.mjs"
+    preview_js.write_text(f"""
+import path from "path";
+import {{ createRequire }} from "module";
+const require = createRequire(import.meta.url);
+const {{ bundle }} = require("@remotion/bundler");
+const {{ openBrowser, selectComposition, renderStill }} = require("@remotion/renderer");
+const frames = {json.dumps(chk_frames)};
+const outDir = {json.dumps(str(chk_dir))};
+const chromeBin = {json.dumps(chrome_bin)};
+const serveUrl = await bundle({{ entryPoint: path.resolve("./src/index.ts") }});
+const browser = await openBrowser("chrome", {{
+  chromiumOptions: {{ gl: "swangle" }},
+  ...(chromeBin ? {{ browserExecutable: chromeBin }} : {{}}),
+}});
+try {{
+  const composition = await selectComposition({{ serveUrl, id: "kairo-anim-film", puppeteerInstance: browser }});
+  for (let i = 0; i < frames.length; i++) {{
+    const outPath = path.join(outDir, `f_${{String(i).padStart(4, "0")}}.png`);
+    await renderStill({{ composition, serveUrl, frame: frames[i], output: outPath, puppeteerInstance: browser, imageFormat: "png", chromiumOptions: {{ gl: "swangle" }} }});
+  }}
+}} finally {{
+  await browser.close({{ silent: true }}).catch(() => {{}});
+}}
+""", encoding="utf-8")
+
+    t0 = time.perf_counter()
+    rp = subprocess.run(["node", str(preview_js)], cwd=str(anim_dir), capture_output=True, text=True, timeout=180)
+    if rp.returncode != 0 or not all(fp.exists() for fp in chk_paths):
+        print("Fast node preview fallback -> still CLI:", (rp.stderr or rp.stdout)[-400:], flush=True)
+        def _one_still(item):
+            i, fnum, fp = item
+            cmd = ["npx", "remotion", "still", "src/index.ts", "kairo-anim-film", str(fp), f"--frame={fnum}", "--image-format=png", "--gl=swangle", "--quiet"]
+            if chrome_bin:
+                cmd.append(f"--browser-executable={chrome_bin}")
+            subprocess.run(cmd, cwd=str(anim_dir), check=True, timeout=90)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+            list(ex.map(_one_still, [(i, chk_frames[i], chk_paths[i]) for i in range(12)]))
+
+    diffs = []
+    prev = Image.open(chk_paths[0]).convert("RGB").resize((270, 480))
+    for cp in chk_paths[1:]:
+        cur = Image.open(cp).convert("RGB").resize((270, 480))
+        diffs.append(sum(ImageStat.Stat(ImageChops.difference(prev, cur)).mean) / 3.0)
+        prev = cur
+    min_d = min(diffs) if diffs else 0.0
+    print(f"PREVIEW_OK in {time.perf_counter()-t0:.1f}s | min_delta={min_d:.3f}", flush=True)
+
+    inputs = [x for cp in chk_paths for x in ("-i", str(cp))]
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", "xstack=inputs=12:layout=0_0|w0_0|w0+w1_0|w0+w1+w2_0|0_h0|w0_h0|w0+w1_h0|w0+w1+w2_h0|0_h0+h4|w0_h0+h4|w0+w1_h0+h4|w0+w1+w2_h0+h4,scale=2160:-1", "-frames:v", "1", str(OUT / "ai_auto_sheet.png")], check=True)
+    (OUT / "render_meta.json").write_text(json.dumps({"job_id": job_id, "errors": [], "min_delta": min_d, "n_frames": n_frames, "mode": "remotion-preview-qa"}), encoding="utf-8")
+
+elif args.mode == "chunk":
     anim_dir = pathlib.Path("anim_styles").resolve()
     films_dir = anim_dir / "src" / "films"
     shutil.copy2(bd / "GeneratedFilm.tsx", films_dir / "GeneratedFilm.tsx")
@@ -136,9 +221,9 @@ else:
     mp4_out = OUT / "latest.mp4"
     subprocess.run([
         "ffmpeg", "-y", "-i", str(raw_mp4), "-i", str(bd / "ai_audio.mp3"),
-        "-vf", "scale=1080:1920:flags=lanczos+accurate_rnd+full_chroma_int:in_color_matrix=bt709:out_color_matrix=bt709:in_range=limited:out_range=limited,eq=contrast=1.06:saturation=1.08:gamma=0.98,format=yuv420p",
+        "-vf", "scale=2160:3840:flags=bicubic:in_color_matrix=bt709:out_color_matrix=bt709:in_range=limited:out_range=limited,eq=contrast=1.06:saturation=1.08:gamma=0.98,format=yuv420p",
         "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
-        "-c:v", "libx264", "-preset", "superfast", "-crf", "19", "-maxrate", "6000k", "-bufsize", "12M",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "20", "-maxrate", "7500k", "-bufsize", "15M",
         "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart",
         str(mp4_out),
     ], check=True)
