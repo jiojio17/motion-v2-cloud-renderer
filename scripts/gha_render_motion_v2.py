@@ -75,7 +75,7 @@ if args.mode == "chunk":
         "npx", "remotion", "render", "src/index.ts", "kairo-anim-film", str(chunk_mp4),
         f"--frames={start_f}-{end_f}", "--codec=h264", "--pixel-format=yuv420p",
         "--image-format=png", "--color-space=bt709", "--crf=14", "--muted",
-        "--concurrency=4", "--gl=swangle",
+        "--concurrency=3", "--timeout=120000", "--gl=swangle",
     ]
     if chrome_bin:
         cmd.append(f"--browser-executable={chrome_bin}")
@@ -83,8 +83,8 @@ if args.mode == "chunk":
     rr = subprocess.run(cmd, cwd=str(anim_dir), capture_output=True, text=True, timeout=900)
     print(f"CHUNK {args.chunk} ({start_f}-{end_f}/{n_frames}) rc={rr.returncode} in {time.perf_counter()-t0:.1f}s", flush=True)
     if rr.returncode != 0:
-        print("REMOTION_STDERR:", rr.stderr[-1500:], flush=True)
-        print("REMOTION_STDOUT:", rr.stdout[-1000:], flush=True)
+        print("REMOTION_STDOUT:", rr.stdout[-1200:], flush=True)
+        print("REMOTION_STDERR:", rr.stderr[-3000:], flush=True)
         raise RuntimeError(f"Chunk {args.chunk} render failed rc={rr.returncode}")
 else:
     from PIL import Image, ImageChops, ImageStat
