@@ -160,7 +160,7 @@ elif args.mode == "chunk":
         "npx", "remotion", "render", "src/index.ts", "kairo-anim-film", str(chunk_mp4),
         f"--frames={start_f}-{end_f}", "--codec=h264", "--pixel-format=yuv420p",
         "--image-format=png", "--color-space=bt709", "--crf=14", "--muted",
-        "--concurrency=4", "--timeout=120000", "--gl=swangle",
+        "--concurrency=2", "--timeout=180000", "--gl=swangle",
     ]
     if chrome_bin:
         cmd.append(f"--browser-executable={chrome_bin}")
