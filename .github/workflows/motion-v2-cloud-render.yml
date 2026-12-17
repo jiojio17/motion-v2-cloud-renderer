@@ -62,8 +62,7 @@ jobs:
           python3 -c "import PIL, requests" 2>/dev/null || timeout 60 pip install --no-input -q --only-binary=:all: pillow requests
           if ! command -v ffmpeg >/dev/null 2>&1; then
             sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
-            timeout 120 sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq -o Acquire::Retries=2 -o Acquire::http::Timeout=15
-            timeout 180 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg
+            (timeout 45 sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq -o Acquire::Retries=2 -o Acquire::http::Timeout=15 && timeout 60 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg) || (pip install --no-input -q static-ffmpeg && python3 -c "import static_ffmpeg, shutil, os; static_ffmpeg.add_paths(); os.symlink(shutil.which('ffmpeg'), '/tmp/ffmpeg'); os.symlink(shutil.which('ffprobe'), '/tmp/ffprobe')" && sudo mv /tmp/ffmpeg /tmp/ffprobe /usr/local/bin/)
           fi
 
       - name: Render 12 Keyframe Preview Sheet
@@ -163,8 +162,7 @@ jobs:
           python3 -c "import PIL, requests" 2>/dev/null || timeout 60 pip install --no-input -q --only-binary=:all: pillow requests
           if ! command -v ffmpeg >/dev/null 2>&1; then
             sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
-            timeout 120 sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq -o Acquire::Retries=2 -o Acquire::http::Timeout=15
-            timeout 180 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg
+            (timeout 45 sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq -o Acquire::Retries=2 -o Acquire::http::Timeout=15 && timeout 60 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg) || (pip install --no-input -q static-ffmpeg && python3 -c "import static_ffmpeg, shutil, os; static_ffmpeg.add_paths(); os.symlink(shutil.which('ffmpeg'), '/tmp/ffmpeg'); os.symlink(shutil.which('ffprobe'), '/tmp/ffprobe')" && sudo mv /tmp/ffmpeg /tmp/ffprobe /usr/local/bin/)
           fi
           ffmpeg -version | head -n 1
 
