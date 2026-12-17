@@ -8,6 +8,7 @@
     "@remotion/noise": "4.0.534",
     "@remotion/paths": "4.0.534",
     "@remotion/shapes": "4.0.534",
+    "lucide-react": "^1.93.0",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "remotion": "4.0.534",
