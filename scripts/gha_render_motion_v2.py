@@ -206,10 +206,17 @@ else:
     while len(chk_times) < 12:
         chk_times.append(round(max(0.1, timed[-1]["end"] - 0.25), 3))
 
+    pr_dur = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(raw_mp4)], capture_output=True, text=True)
+    vid_dur = float((pr_dur.stdout or "0").strip() or 0) if pr_dur.returncode == 0 else max(1.0, timed[-1]["end"])
     chk_paths = []
     for idx, t in enumerate(chk_times):
         fp = chk_dir / f"f_{idx:04d}.png"
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{t:.3f}", "-i", str(raw_mp4), "-frames:v", "1", str(fp)], check=True)
+        t_safe = min(max(0.05, t), max(0.1, vid_dur - 0.18))
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_mp4), "-ss", f"{t_safe:.3f}", "-frames:v", "1", str(fp)], check=False)
+        if not fp.exists() and chk_paths:
+            shutil.copy2(chk_paths[-1], fp)
+        elif not fp.exists():
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_mp4), "-frames:v", "1", str(fp)], check=True)
         chk_paths.append(fp)
 
     diffs = []
@@ -237,8 +244,10 @@ else:
     picks = [0, len(timed) // 2, len(timed) - 1]
     for name, ti in zip(["ai_auto_f1.png", "ai_auto_f2.png", "ai_auto_f3.png"], picks):
         sp = timed[ti]["end"] - timed[ti]["start"]
-        ts = timed[ti]["start"] + min(1.8, sp * 0.55)
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{ts:.3f}", "-i", str(raw_mp4), "-frames:v", "1", str(OUT / name)], check=True)
+        ts = min(max(0.05, timed[ti]["start"] + min(1.8, sp * 0.55)), max(0.1, vid_dur - 0.18))
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_mp4), "-ss", f"{ts:.3f}", "-frames:v", "1", str(OUT / name)], check=False)
+        if not (OUT / name).exists():
+            shutil.copy2(chk_paths[min(len(chk_paths) - 1, ti)], OUT / name)
 
     (OUT / "render_meta.json").write_text(json.dumps({"job_id": job_id, "errors": [], "min_delta": min_d, "n_frames": n_frames, "mode": "remotion-20x-parallel"}), encoding="utf-8")
     print("GHA_RENDER_DONE:", mp4_out.stat().st_size, flush=True)
